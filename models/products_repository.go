@@ -72,3 +72,17 @@ func applyProductFilters(query *gorm.DB, filter ProductsFilter) *gorm.DB {
 
 	return query
 }
+
+func (r *ProductsRepository) GetProductByCode(code string) (*Product, error) {
+	var product Product
+	if err := r.db.
+		Preload("Category").
+		Preload("Variants").
+		Where("code = ?", code).
+		First(&product).
+		Error; err != nil {
+		return nil, err
+	}
+
+	return &product, nil
+}

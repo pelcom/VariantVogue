@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -9,29 +10,19 @@ import (
 	"github.com/mytheresa/go-hiring-challenge/app/api"
 	"github.com/mytheresa/go-hiring-challenge/models"
 	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
 )
 
-type Response struct {
-	Products []ProductResponse `json:"products"`
-	Total    int64             `json:"total"`
-}
-
-type ProductResponse struct {
-	Code     string           `json:"code"`
-	Price    float64          `json:"price"`
-	Category CategoryResponse `json:"category"`
-}
-
-type CategoryResponse struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
+type CatalogRepository interface {
+	ListProducts(filter models.ProductsFilter) ([]models.Product, int64, error)
+	GetProductByCode(code string) (*models.Product, error)
 }
 
 type CatalogHandler struct {
-	repo *models.ProductsRepository
+	repo CatalogRepository
 }
 
-func NewCatalogHandler(r *models.ProductsRepository) *CatalogHandler {
+func NewCatalogHandler(r CatalogRepository) *CatalogHandler {
 	return &CatalogHandler{
 		repo: r,
 	}
@@ -90,6 +81,62 @@ func (h *CatalogHandler) HandleGet(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *CatalogHandler) HandleGetByCode(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+
+	code := strings.TrimPrefix(r.URL.Path, "/catalog/")
+	code = strings.TrimSpace(code)
+	if code == "" {
+		api.ErrorResponse(w, http.StatusBadRequest, "product code is required")
+		return
+	}
+
+	product, err := h.repo.GetProductByCode(code)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			api.ErrorResponse(w, http.StatusNotFound, "product not found")
+			return
+		}
+		api.ErrorResponse(w, http.StatusInternalServerError, "failed to load product")
+		return
+	}
+
+	api.OKResponse(w, mapProductDetail(*product))
+}
+
+type Response struct {
+	Products []ProductResponse `json:"products"`
+	Total    int64             `json:"total"`
+}
+
+type ProductResponse struct {
+	Code     string           `json:"code"`
+	Price    float64          `json:"price"`
+	Category CategoryResponse `json:"category"`
+}
+
+type ProductDetailResponse struct {
+	Code     string            `json:"code"`
+	Price    float64           `json:"price"`
+	Category CategoryResponse  `json:"category"`
+	Variants []VariantResponse `json:"variants"`
+}
+
+type VariantResponse struct {
+	Name  string  `json:"name"`
+	SKU   string  `json:"sku"`
+	Price float64 `json:"price"`
+}
+
+type CategoryResponse struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
 func parseOffset(r *http.Request) (int, error) {
 	raw := strings.TrimSpace(r.URL.Query().Get("offset"))
 	if raw == "" {
@@ -131,17 +178,48 @@ func parseLimit(r *http.Request) (int, error) {
 }
 
 func mapProduct(p models.Product) ProductResponse {
-	category := CategoryResponse{}
-	if p.Category.ID != 0 {
-		category = CategoryResponse{
-			Code: p.Category.Code,
-			Name: p.Category.Name,
-		}
-	}
-
 	return ProductResponse{
 		Code:     p.Code,
 		Price:    p.Price.InexactFloat64(),
-		Category: category,
+		Category: mapCategory(p.Category),
+	}
+}
+
+func mapProductDetail(p models.Product) ProductDetailResponse {
+	detail := ProductDetailResponse{
+		Code:     p.Code,
+		Price:    p.Price.InexactFloat64(),
+		Category: mapCategory(p.Category),
+	}
+
+	variants := make([]VariantResponse, 0, len(p.Variants))
+	for _, v := range p.Variants {
+		variantPrice := fallbackVariantPrice(v, detail.Price)
+		variants = append(variants, VariantResponse{
+			Name:  v.Name,
+			SKU:   v.SKU,
+			Price: variantPrice,
+		})
+	}
+
+	detail.Variants = variants
+
+	return detail
+}
+
+func fallbackVariantPrice(v models.Variant, productPrice float64) float64 {
+	if v.Price != nil {
+		return v.Price.InexactFloat64()
+	}
+	return productPrice
+}
+
+func mapCategory(value models.Category) CategoryResponse {
+	if value.ID == 0 {
+		return CategoryResponse{}
+	}
+	return CategoryResponse{
+		Code: value.Code,
+		Name: value.Name,
 	}
 }
