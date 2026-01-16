@@ -1,13 +1,13 @@
--- Insert 8 products
-INSERT INTO products (code, price) VALUES
-('PROD001', 10.99),
-('PROD002', 12.49),
-('PROD003', 8.75),
-('PROD004', 15.00),
-('PROD005', 22.99),
-('PROD006', 5.50),
-('PROD007', 18.20),
-('PROD008', 9.99);
+-- Insert 8 products with category assignments
+INSERT INTO products (code, price, category_id) VALUES
+('PROD001', 10.99, (SELECT id FROM categories WHERE code = 'CLOTHING')),
+('PROD002', 12.49, (SELECT id FROM categories WHERE code = 'SHOES')),
+('PROD003', 8.75, (SELECT id FROM categories WHERE code = 'ACCESSORIES')),
+('PROD004', 15.00, (SELECT id FROM categories WHERE code = 'CLOTHING')),
+('PROD005', 22.99, (SELECT id FROM categories WHERE code = 'ACCESSORIES')),
+('PROD006', 5.50, (SELECT id FROM categories WHERE code = 'SHOES')),
+('PROD007', 18.20, (SELECT id FROM categories WHERE code = 'CLOTHING')),
+('PROD008', 9.99, (SELECT id FROM categories WHERE code = 'ACCESSORIES'));
 
 -- Insert variants for each product using product code to look up product_id
 

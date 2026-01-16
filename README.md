@@ -32,3 +32,26 @@ This repository contains a Go application for managing products and their prices
   - `make docker-down`: Will stop the docker containers.
 
 Follow up for the assignemnt here: [ASSIGNMENT.md](ASSIGNMENT.md)
+
+## API
+
+### GET `/catalog`
+
+- Returns a paginated list of products with category metadata.
+- Supports query params: `offset`, `limit` (defaults: 0/10, limit must be 1–100), `category` (category code), and `priceLessThan`.
+- Response includes `total` count plus a list of `{code, price, category: {code, name}}`.
+
+### GET `/catalog/{code}`
+
+- Returns a single product with its category and variants.
+- Variants without explicit price inherit the product price.
+- Variant payload: `{name, sku, price}`.
+
+### GET `/categories`
+
+- Streams `{code, name}` for every category so consumers can populate filters.
+
+### POST `/categories`
+
+- Creates a new category from `{code, name}` JSON.
+- Codes are normalized to uppercase; duplicates return `409 Conflict`.
